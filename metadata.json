@@ -1,0 +1,5 @@
+{
+  "name": "Multilingual G2P Scientific Workbench",
+  "description": "Portable C99/C++20 and ESP-IDF rule-first multilingual Grapheme-to-Phoneme engine with scientific PER benchmarking and dictionary purity auditing.",
+  "requestFramePermissions": []
+}

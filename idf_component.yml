@@ -1,0 +1,6 @@
+name: "esp-idf-multilingual-g2p"
+version: "2.1.0"
+description: "A native ESP-IDF grapheme-to-phoneme component for embedded systems"
+url: "https://github.com/Strg-Alt-Entf-0x00/multilingual-g2p-toolkit"
+repository: "https://github.com/Strg-Alt-Entf-0x00/multilingual-g2p-toolkit.git"
+license: "PolyForm-Noncommercial-1.0.0"

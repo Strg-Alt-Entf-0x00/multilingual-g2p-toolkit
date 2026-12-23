@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure portable build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build portable targets
+        run: cmake --build build --config Release -j2
+      - name: Configure host tests
+        run: cmake -S tests/host -B build/host-tests -DCMAKE_BUILD_TYPE=Release
+      - name: Build host tests
+        run: cmake --build build/host-tests --config Release -j2
+      - name: Run host tests
+        run: ctest --test-dir build/host-tests --output-on-failure
+      - name: Build native shared library
+        run: make shared
+      - name: Run Python binding tests
+        run: python tests/test_python_bindings.py
+
+  workbench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install workbench dependencies
+        run: npm ci
+      - name: Type-check workbench
+        run: npm run lint
+      - name: Build workbench
+        run: npm run build

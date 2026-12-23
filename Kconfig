@@ -1,0 +1,67 @@
+menu "mg2p Configuration"
+
+    menu "Locale Selection"
+        comment "Select locales to include in build"
+        comment "Each enabled locale adds static ROM rule/phoneme tables to the binary"
+
+        config MG2P_LOCALE_DE_DE
+            bool "German (de-DE)"
+            default y
+            help
+                Include German (Germany) morphology, rules, phonology, and dictionary.
+
+        config MG2P_LOCALE_EN_US
+            bool "American English (en-US)"
+            default y
+            help
+                Include American English rule-first G2P engine and minimal irregular lexicon.
+
+        config MG2P_LOCALE_ES_ES
+            bool "Castilian Spanish (es-ES)"
+            default y
+            help
+                Include Castilian Spanish RAE rule-first G2P engine, stress, and spirantization.
+
+        config MG2P_LOCALE_FR_FR
+            bool "Metropolitan French (fr-FR)"
+            default y
+            help
+                Include Metropolitan French rule-first G2P engine with nasalization and silent finals.
+
+        config MG2P_LOCALE_IT_IT
+            bool "Standard Italian (it-IT)"
+            default y
+            help
+                Include Standard Italian rule-first G2P engine with gemination and palatalization.
+
+        config MG2P_LOCALE_PT_BR
+            bool "Brazilian Portuguese (pt-BR)"
+            default y
+            help
+                Include Brazilian Portuguese rule-first G2P engine with nasal vowels and t/d palatalization.
+
+        config MG2P_LOCALE_TR_TR
+            bool "Standard Turkish (tr-TR)"
+            default y
+            help
+                Include Standard Turkish rule-first G2P engine with vowel harmony palatalization and soft-g.
+
+    endmenu
+
+    choice
+        prompt "Dictionary Storage Mode (de-DE)"
+        default MG2P_DICT_BINARY_ARRAY
+        help
+            Select the dictionary representation and lookup path. The compressed
+            implementation uses a block index, front-coded words, and Huffman-
+            coded pronunciations; it is not a trie despite the legacy option
+            symbol name.
+
+        config MG2P_DICT_BINARY_ARRAY
+            bool "Sorted Array (Binary Search)"
+
+        config MG2P_DICT_HUFFMAN_TRIE
+            bool "Front-Coded + Huffman (Legacy Symbol Name)"
+    endchoice
+
+endmenu

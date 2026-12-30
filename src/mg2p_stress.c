@@ -83,38 +83,29 @@ void mg2p_assign_word_stress(mg2p_phlist_entry_t* plist, size_t plist_len) {
                 is_inseparable_prefix = true;
             }
         }
-        // Check "zer-": starts with "ts" followed by 'E'/'@', followed by 'r' or '6' (not zornig/zurück/zart)
+        // Check "zer-" / "er-": orthographic rules in mg2p_rules.c explicitly mark genuine inseparable
+        // zer-/er- with STRESS_UNSTRESSED ('%'); never guess from bare phonemes "ts E r" / "E r" because
+        // orthographic "zär-" (zärtlich) and "är-" (ärgerlich, ärztlich, Ärger) share the exact same phonemes!
         else if (vowel_indices[1] == 1 && strcmp(plist[0].ph->mnemonic, "ts") == 0 &&
-                 (strcmp(plist[vowel_indices[1]].ph->mnemonic, "E") == 0 ||
-                  strcmp(plist[vowel_indices[1]].ph->mnemonic, "@") == 0)) {
+                 strcmp(plist[vowel_indices[1]].ph->mnemonic, "@") == 0) {
             size_t r_idx = vowel_indices[1] + 1;
             if (r_idx < plist_len && (strcmp(plist[r_idx].ph->mnemonic, "r") == 0 ||
                                      strcmp(plist[r_idx].ph->mnemonic, "6") == 0)) {
                 is_inseparable_prefix = true;
             }
         }
-        // Check "ent-": vowel 'E' at index 0, followed by 'n', 't' in a multi-syllable word
+        // Check "ent-" / "emp-": only when not already stressed and stem has >= 2 vowels
         else if (vowel_indices[1] == 0 && vowel_count >= 3 &&
-                 strcmp(plist[0].ph->mnemonic, "E") == 0) {
+                 strcmp(plist[0].ph->mnemonic, "E") == 0 &&
+                 plist[0].stresslevel <= STRESS_UNSTRESSED) {
             if (plist_len >= 3 && strcmp(plist[1].ph->mnemonic, "n") == 0 &&
                                   strcmp(plist[2].ph->mnemonic, "t") == 0) {
                 is_inseparable_prefix = true;
             }
-            // Check "emp-": vowel 'E' at index 0 followed by 'm', 'p'/'pf'/'pF'
             else if (plist_len >= 3 && strcmp(plist[1].ph->mnemonic, "m") == 0 &&
                                        (strcmp(plist[2].ph->mnemonic, "p") == 0 ||
                                         strcmp(plist[2].ph->mnemonic, "pf") == 0 ||
                                         strcmp(plist[2].ph->mnemonic, "pF") == 0)) {
-                is_inseparable_prefix = true;
-            }
-            // Check "er-": short 'E' (never long e: in ehrlich/ehrrührig) followed by 'r'/'6' and stem consonant
-            else if (plist_len >= 3 &&
-                     (strcmp(plist[1].ph->mnemonic, "r") == 0 ||
-                      strcmp(plist[1].ph->mnemonic, "6") == 0) &&
-                     plist[2].ph->type != MG2P_PHONEME_VOWEL &&
-                     !(plist_len >= 4 &&
-                       strcmp(plist[2].ph->mnemonic, "n") == 0 &&
-                       strcmp(plist[3].ph->mnemonic, "s") == 0)) {
                 is_inseparable_prefix = true;
             }
         }
@@ -198,12 +189,124 @@ void mg2p_assign_word_stress(mg2p_phlist_entry_t* plist, size_t plist_len) {
                 foreign_stress_v = v;
                 break;
             }
-            /* -ität / -itäten: t E: t */
+            /* -ität / -itäten (t E: t) and -itän / -itäne (i(:) t E: n, e.g. Kapitän) */
             if (v >= vowel_count - 2 &&
                 (strcmp(vm, "E:") == 0 || (strcmp(vm, "E") == 0 && vi + 1 < plist_len && strcmp(plist[vi + 1].ph->mnemonic, ":") == 0)) &&
                 vi >= 1 && strcmp(plist[vi - 1].ph->mnemonic, "t") == 0) {
                 size_t after_e = (strcmp(vm, "E") == 0) ? vi + 2 : vi + 1;
                 if (after_e < plist_len && strcmp(plist[after_e].ph->mnemonic, "t") == 0) {
+                    foreign_stress_v = v;
+                    break;
+                }
+                if (after_e < plist_len && strcmp(plist[after_e].ph->mnemonic, "n") == 0 && vi >= 2) {
+                    const char* prev_m = plist[vi - 2].ph->mnemonic;
+                    if (strcmp(prev_m, "i:") == 0 || strcmp(prev_m, "I") == 0 ||
+                        (strcmp(prev_m, ":") == 0 && vi >= 3 && strcmp(plist[vi - 3].ph->mnemonic, "i") == 0)) {
+                        foreign_stress_v = v;
+                        break;
+                    }
+                }
+            }
+            /* -erweise adverbial suffix (glücklicherweise, möglicherweise, natürlicherweise): v aI z @ */
+            if (v == vowel_count - 2 && strcmp(vm, "aI") == 0 && vi >= 2 && vi + 2 < plist_len &&
+                strcmp(plist[vi - 1].ph->mnemonic, "v") == 0 &&
+                (strcmp(plist[vi - 2].ph->mnemonic, "r") == 0 || strcmp(plist[vi - 2].ph->mnemonic, "6") == 0 ||
+                 strcmp(plist[vi - 2].ph->mnemonic, "@r") == 0 || strcmp(plist[vi - 2].ph->mnemonic, "3") == 0) &&
+                strcmp(plist[vi + 1].ph->mnemonic, "z") == 0 &&
+                strcmp(plist[vi + 2].ph->mnemonic, "@") == 0) {
+                foreign_stress_v = v;
+                break;
+            }
+            /* -naut / -nauten (Astronaut, Astronauten, Kosmonaut): n aU t (@ / @n) */
+            if (v >= vowel_count - 2 && strcmp(vm, "aU") == 0 && vi >= 1 &&
+                strcmp(plist[vi - 1].ph->mnemonic, "n") == 0 && vi + 1 < plist_len &&
+                strcmp(plist[vi + 1].ph->mnemonic, "t") == 0 &&
+                (vi + 2 == plist_len ||
+                 (vi + 3 == plist_len && (strcmp(plist[vi + 2].ph->mnemonic, "@") == 0 || strcmp(plist[vi + 2].ph->mnemonic, "@n") == 0)) ||
+                 (vi + 4 == plist_len && strcmp(plist[vi + 2].ph->mnemonic, "@") == 0 && strcmp(plist[vi + 3].ph->mnemonic, "n") == 0))) {
+                foreign_stress_v = v;
+                break;
+            }
+            /* -stroph(e/en), -skop(e/en), -soph(e/en), -log(e/en), -nom(e/en), -oren (Katastrophe, Teleskop, Philosoph, Biologe, Astronom, Professoren) */
+            if (v >= vowel_count - 2 &&
+                (strcmp(vm, "o:") == 0 || (strcmp(vm, "o") == 0 && vi + 1 < plist_len && strcmp(plist[vi + 1].ph->mnemonic, ":") == 0))) {
+                size_t after_o = (strcmp(vm, "o") == 0) ? vi + 2 : vi + 1;
+                if (after_o < plist_len) {
+                    const char* c_after = plist[after_o].ph->mnemonic;
+                    bool tail_ok = (after_o + 1 == plist_len) ||
+                                   (after_o + 2 == plist_len && (strcmp(plist[after_o + 1].ph->mnemonic, "@") == 0 || strcmp(plist[after_o + 1].ph->mnemonic, "@n") == 0)) ||
+                                   (after_o + 3 == plist_len && strcmp(plist[after_o + 1].ph->mnemonic, "@") == 0 && strcmp(plist[after_o + 2].ph->mnemonic, "n") == 0);
+                    if (tail_ok) {
+                        /* -stroph* (s t r o: f) */
+                        if (strcmp(c_after, "f") == 0 && vi >= 3 &&
+                            strcmp(plist[vi - 1].ph->mnemonic, "r") == 0 &&
+                            strcmp(plist[vi - 2].ph->mnemonic, "t") == 0 &&
+                            (strcmp(plist[vi - 3].ph->mnemonic, "s") == 0 || strcmp(plist[vi - 3].ph->mnemonic, "S") == 0)) {
+                            foreign_stress_v = v;
+                            break;
+                        }
+                        /* -skop* (s k o: p) */
+                        if (strcmp(c_after, "p") == 0 && vi >= 2 &&
+                            strcmp(plist[vi - 1].ph->mnemonic, "k") == 0 &&
+                            strcmp(plist[vi - 2].ph->mnemonic, "s") == 0) {
+                            foreign_stress_v = v;
+                            break;
+                        }
+                        /* -soph* (z o: f) */
+                        if (strcmp(c_after, "f") == 0 && vi >= 1 &&
+                            strcmp(plist[vi - 1].ph->mnemonic, "z") == 0) {
+                            foreign_stress_v = v;
+                            break;
+                        }
+                        /* -log(e/en) (l o: g / l o: k) & -nom(e/en) (n o: m) */
+                        if (((strcmp(c_after, "g") == 0 || strcmp(c_after, "k") == 0) && vi >= 1 && strcmp(plist[vi - 1].ph->mnemonic, "l") == 0) ||
+                            (strcmp(c_after, "m") == 0 && vi >= 1 && strcmp(plist[vi - 1].ph->mnemonic, "n") == 0)) {
+                            foreign_stress_v = v;
+                            break;
+                        }
+                        /* -oren plural (o: r @ n, e.g. Professoren, Doktoren, Autoren, Motoren) */
+                        if (strcmp(c_after, "r") == 0 && after_o + 1 < plist_len &&
+                            (strcmp(plist[after_o + 1].ph->mnemonic, "@n") == 0 ||
+                             (after_o + 2 == plist_len && strcmp(plist[after_o + 1].ph->mnemonic, "@") == 0 &&
+                              strcmp(plist[after_o + 2].ph->mnemonic, "n") == 0) ||
+                             (after_o + 3 == plist_len && strcmp(plist[after_o + 1].ph->mnemonic, "@") == 0 &&
+                              strcmp(plist[after_o + 2].ph->mnemonic, "n") == 0))) {
+                            foreign_stress_v = v;
+                            break;
+                        }
+                    }
+                }
+            }
+            /* -age / -agen (Plantage, Etage, Garage, Reportage, Blamage): A: Z @ / a: Z @ */
+            if (v == vowel_count - 2 &&
+                (strcmp(vm, "A:") == 0 || strcmp(vm, "a:") == 0 ||
+                 ((strcmp(vm, "A") == 0 || strcmp(vm, "a") == 0) && vi + 1 < plist_len && strcmp(plist[vi + 1].ph->mnemonic, ":") == 0))) {
+                size_t after_a = (strcmp(vm, "A") == 0 || strcmp(vm, "a") == 0) ? vi + 2 : vi + 1;
+                if (after_a + 1 < plist_len && strcmp(plist[after_a].ph->mnemonic, "Z") == 0 &&
+                    (strcmp(plist[after_a + 1].ph->mnemonic, "@") == 0 || strcmp(plist[after_a + 1].ph->mnemonic, "@n") == 0)) {
+                    foreign_stress_v = v;
+                    break;
+                }
+            }
+            /* -ist / -isten / -istin / -istinnen (Prokuristen, Polizisten, Optimist, Sozialist, exclude be-/ge-ist verbs like begeistert) */
+            if (!has_compound_boundary && v >= vowel_count - 3 && strcmp(vm, "I") == 0 && vi + 2 < plist_len &&
+                strcmp(plist[vi + 1].ph->mnemonic, "s") == 0 &&
+                strcmp(plist[vi + 2].ph->mnemonic, "t") == 0 &&
+                vowel_stress[1] != STRESS_IS_UNSTRESSED) {
+                bool tail_ist = (vi + 3 == plist_len) ||
+                                (vi + 4 == plist_len && (strcmp(plist[vi + 3].ph->mnemonic, "@n") == 0 || strcmp(plist[vi + 3].ph->mnemonic, "I") == 0)) ||
+                                (vi + 5 == plist_len && strcmp(plist[vi + 3].ph->mnemonic, "@") == 0 && strcmp(plist[vi + 4].ph->mnemonic, "n") == 0) ||
+                                (vi + 5 == plist_len && strcmp(plist[vi + 3].ph->mnemonic, "I") == 0 && strcmp(plist[vi + 4].ph->mnemonic, "n") == 0);
+                if (tail_ist) {
+                    foreign_stress_v = v;
+                    break;
+                }
+            }
+            /* -ie / -ien at word end in >=3-syllable non-compound nouns (Energie, Harmonie, Theorie, Fantasie, Melodie, Philosophie) */
+            if (!has_compound_boundary && v == vowel_count - 1 &&
+                (strcmp(vm, "i:") == 0 || (strcmp(vm, "i") == 0 && vi + 1 < plist_len && strcmp(plist[vi + 1].ph->mnemonic, ":") == 0))) {
+                size_t after_i = (strcmp(vm, "i") == 0) ? vi + 2 : vi + 1;
+                if (after_i == plist_len || (after_i + 1 == plist_len && strcmp(plist[after_i].ph->mnemonic, "n") == 0)) {
                     foreign_stress_v = v;
                     break;
                 }
@@ -224,17 +327,21 @@ void mg2p_assign_word_stress(mg2p_phlist_entry_t* plist, size_t plist_len) {
         }
     }
 
-    /* Fix Arbeit* root stem initial stress (arb'aIt* -> 'arbaIt*) */
-    if (vowel_count >= 3 && vowel_indices[1] == 0 && plist_len >= 5 &&
-        strcmp(plist[0].ph->mnemonic, "a") == 0 &&
-        (strcmp(plist[1].ph->mnemonic, "r") == 0 || strcmp(plist[1].ph->mnemonic, "6") == 0) &&
-        strcmp(plist[2].ph->mnemonic, "b") == 0 &&
-        strcmp(plist[3].ph->mnemonic, "aI") == 0 &&
-        strcmp(plist[4].ph->mnemonic, "t") == 0 &&
-        vowel_stress[2] >= STRESS_IS_PRIMARY) {
-        vowel_stress[1] = STRESS_IS_PRIMARY;
-        vowel_stress[2] = STRESS_IS_UNSTRESSED;
-        max_stress = STRESS_IS_PRIMARY;
+    /* Fix Arbeit* root stem initial stress (arb'aIt* -> 'arbaIt*, including ver-arbeit*, be-arbeit*, er-arbeit*) */
+    for (int av = 1; av + 1 < vowel_count; av++) {
+        size_t ai = vowel_indices[av];
+        if (ai + 4 < plist_len &&
+            strcmp(plist[ai].ph->mnemonic, "a") == 0 &&
+            (strcmp(plist[ai + 1].ph->mnemonic, "r") == 0 || strcmp(plist[ai + 1].ph->mnemonic, "6") == 0) &&
+            strcmp(plist[ai + 2].ph->mnemonic, "b") == 0 &&
+            strcmp(plist[ai + 3].ph->mnemonic, "aI") == 0 &&
+            strcmp(plist[ai + 4].ph->mnemonic, "t") == 0 &&
+            (vowel_stress[av + 1] >= STRESS_IS_PRIMARY || vowel_stress[av] >= STRESS_IS_PRIMARY)) {
+            vowel_stress[av] = STRESS_IS_PRIMARY;
+            vowel_stress[av + 1] = STRESS_IS_UNSTRESSED;
+            max_stress = STRESS_IS_PRIMARY;
+            break;
+        }
     }
 
     int stress = (max_stress < STRESS_IS_PRIMARY) ? STRESS_IS_PRIMARY : STRESS_IS_SECONDARY;

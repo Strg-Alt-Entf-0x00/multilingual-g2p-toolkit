@@ -137,13 +137,35 @@ const size_t DICT_FR_FR_SIZE = sizeof(DICT_FR_FR) / sizeof(DICT_FR_FR[0]);
  * ======================================================================== */
 
 static const mg2p_abbrev_entry_t FR_ABBREVS[] = {
-    {"M.", "monsieur", false},
-    {"Mme", "madame", false},
+    {"Mlle.", "mademoiselle", false},
     {"Mlle", "mademoiselle", false},
+    {"Mme.", "madame", false},
+    {"Mme", "madame", false},
+    {"M.", "monsieur", false},
     {"Dr.", "docteur", false},
     {"Prof.", "professeur", false},
+    {"p. ex.", "par exemple", false},
     {"etc.", "et cetera", false},
     {"km/h", "kilomètres par heure", false},
+    {"To", "téraoctets", true},
+    {"Go", "gigaoctets", true},
+    {"Mo", "mégaoctets", true},
+    {"Ko", "kilooctets", true},
+    {"ko", "kilooctets", true},
+    {"TB", "térabytes", true},
+    {"GB", "gigabytes", true},
+    {"MB", "mégabytes", true},
+    {"KB", "kilobytes", true},
+    {"GHz", "gigahertz", true},
+    {"MHz", "mégahertz", true},
+    {"kHz", "kilohertz", true},
+    {"Hz", "hertz", true},
+    {"ms", "millisecondes", true},
+    {"dB", "décibels", true},
+    {"km", "kilomètres", true},
+    {"cm", "centimètres", true},
+    {"mm", "millimètres", true},
+    {"kg", "kilogrammes", true},
 };
 
 static const char* const FR_UNITS[] = {

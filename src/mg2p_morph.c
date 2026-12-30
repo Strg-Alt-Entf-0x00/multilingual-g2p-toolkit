@@ -37,7 +37,8 @@ static bool is_blocked_pseudo_root(const char* str, size_t len) {
         "ref", "etisch", "etische", "etischen", "etischer", "etisches",
         "ster", "stes", "stem", "sten", "gest",
         "ben", "ner", "der", "den", "des", "dem", "ter", "ten", "tes", "tem",
-        "ger", "gen", "ler", "len", "ken", "ker", "aache"
+        "ger", "gen", "ler", "len", "ken", "ker", "aache",
+        "nem", "unt", "schri", "geschri", "beschri", "verschri", "leich"
     };
     for (size_t i = 0; i < sizeof(BLOCKED) / sizeof(BLOCKED[0]); i++) {
         if (strlen(BLOCKED[i]) == len) {
@@ -67,6 +68,26 @@ static bool is_prefix_without_fuge(const char* str, size_t len) {
             bool match = true;
             for (size_t j = 0; j < len; j++) {
                 if (byte_tolower((uint8_t)str[j]) != (uint8_t)NO_FUGE_PREFIXES[i][j]) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return true;
+        }
+    }
+    return false;
+}
+
+static bool is_allowed_i_loan_prefix(const char* str, size_t len) {
+    static const char* const I_LOAN_PREFIXES[] = {
+        "anti", "multi", "mini", "maxi", "midi", "semi", "quasi",
+        "uni", "poli", "taxi", "profi", "gummi", "krimi", "navi", "kombi"
+    };
+    for (size_t i = 0; i < sizeof(I_LOAN_PREFIXES) / sizeof(I_LOAN_PREFIXES[0]); i++) {
+        if (strlen(I_LOAN_PREFIXES[i]) == len) {
+            bool match = true;
+            for (size_t j = 0; j < len; j++) {
+                if (byte_tolower((uint8_t)str[j]) != (uint8_t)I_LOAN_PREFIXES[i][j]) {
                     match = false;
                     break;
                 }
@@ -139,6 +160,81 @@ static bool is_in_set(const mg2p_morph_string_set_t* set,
     return false;
 }
 
+static bool ci_equals(const char* a, size_t len, const char* b) {
+    if (strlen(b) != len) return false;
+    for (size_t i = 0; i < len; i++) {
+        if (byte_tolower((uint8_t)a[i]) != (uint8_t)b[i]) return false;
+    }
+    return true;
+}
+
+static bool ci_starts_with(const char* str, size_t len, const char* pref) {
+    size_t plen = strlen(pref);
+    if (plen > len) return false;
+    return ci_equals(str, plen, pref);
+}
+
+static bool ci_ends_with(const char* str, size_t len, const char* suf) {
+    size_t slen = strlen(suf);
+    if (slen > len) return false;
+    return ci_equals(str + (len - slen), slen, suf);
+}
+
+static bool is_unsplit_german_particle_or_french_age(const char* word, size_t n) {
+    /* 1. Closed-class German stress-shifting particle adverbs & pronouns that must NOT receive
+     *    initial-stressed noun compound segmentation (e.g. den-noch, über-haupt, wahr-scheinlich). */
+    static const char* const UNSPLIT_EXACT[] = {
+        "dennoch", "jedoch", "allein", "alleine", "allerlei", "allm\xc3\xa4hlich", "alsbald",
+        "sogar", "sofort", "sobald", "solange", "soviel", "sogleich", "sowie", "sowohl", "soeben",
+        "zugleich", "zun\xc3\xa4" "chst", "zufrieden", "zusammen", "zur\xc3\xbc" "ck", "zurecht", "zuweilen", "zuwider", "zumal",
+        "\xc3\xbc" "berhaupt", "\xc3\xbc" "berall", "\xc3\xbc" "beraus", "\xc3\xbc" "berdies", "\xc3\xbc" "berein",
+        "unterwegs", "unterdessen", "mitunter", "gegen\xc3\xbc" "ber", "einander", "beiseite", "seitdem",
+        "dazwischen", "inzwischen", "augenblicklich", "wahrscheinlich", "wom\xc3\xb6glich",
+        "dergleichen", "desgleichen", "derselbe", "dieselbe", "dasselbe",
+        "desselben", "derselben", "denselben", "demselben", "dieselben",
+        "unterbrach", "unterbrechen", "unterbrochen", "unterbrechung",
+        "unterhalten", "unterhaltung", "untersuchen", "untersuchung", "unterst\xc3\xbctzen"
+    };
+    for (size_t i = 0; i < sizeof(UNSPLIT_EXACT) / sizeof(UNSPLIT_EXACT[0]); i++) {
+        if (ci_equals(word, n, UNSPLIT_EXACT[i])) return true;
+    }
+
+    /* De-verbal un-...-lich / un-...-bar adjectives shift primary stress onto the verbal root */
+    static const char* const UN_SHIFT_STEMS[] = {
+        "unendlich", "unm\xc3\xb6glich", "unglaublich", "unertr\xc3\xa4glich",
+        "unaufh\xc3\xb6rlich", "unbeschreiblich", "unvermeidlich", "undenkbar", "unmittelbar"
+    };
+    for (size_t i = 0; i < sizeof(UN_SHIFT_STEMS) / sizeof(UN_SHIFT_STEMS[0]); i++) {
+        if (ci_starts_with(word, n, UN_SHIFT_STEMS[i])) return true;
+    }
+
+    /* 2. French/Latin -age / -agen loanwords (Plantage, Etage, Reportage, Sabotage, Blamage, Passage...)
+     *    must NOT be falsely split into German <stem>-tage ("days") unless preceded by a genuine day/time modifier! */
+    size_t tage_suf = 0;
+    if (ci_ends_with(word, n, "tage")) tage_suf = 4;
+    else if (ci_ends_with(word, n, "tagen")) tage_suf = 5;
+    if (tage_suf > 0 && n > tage_suf + 1) {
+        size_t stem_len = n - tage_suf;
+        static const char* const DAY_MODIFIERS[] = {
+            "sonn", "mon", "diens", "donners", "frei", "sams", "feier", "werk", "all",
+            "fest", "geburts", "jahres", "leb", "urlaubs", "arbeits", "sommer", "winter",
+            "herbst", "fr\xc3\xbchlings", "wochen", "schul", "wahl", "zahl", "namen",
+            "hochzeits", "kriegs", "schicksals", "handels", "sitzungs", "pr\xc3\xbc" "fungs"
+        };
+        bool is_german_days = false;
+        for (size_t i = 0; i < sizeof(DAY_MODIFIERS) / sizeof(DAY_MODIFIERS[0]); i++) {
+            if (ci_ends_with(word, stem_len, DAY_MODIFIERS[i])) {
+                is_german_days = true;
+                break;
+            }
+        }
+        if (!is_german_days) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool mg2p_morph_split(const char* lang, const char* word,
                         char* out_buffer, size_t max_len) {
     if (!word || !out_buffer || max_len == 0) {
@@ -152,10 +248,16 @@ bool mg2p_morph_split(const char* lang, const char* word,
     }
 
     size_t n = strlen(word);
-    if (n >= 128 || n < 5 || max_len < n + 10) {
+    if (n >= 128 || n < 5 || max_len < n + 10 ||
+        (strcmp(lang, "de-DE") == 0 && is_unsplit_german_particle_or_french_age(word, n))) {
         strlcpy(out_buffer, word, max_len);
         return false;
     }
+
+    const bool is_capitalized =
+        (((uint8_t)word[0] >= 'A' && (uint8_t)word[0] <= 'Z') ||
+         (n >= 2 && (uint8_t)word[0] == 0xC3 &&
+          ((uint8_t)word[1] == 0x84 || (uint8_t)word[1] == 0x96 || (uint8_t)word[1] == 0x9C)));
 
     dp_state_t dp[128];
     for (size_t i = 0; i <= n; i++) {
@@ -189,11 +291,23 @@ bool mg2p_morph_split(const char* lang, const char* word,
                         (j == (int)n &&
                          is_in_set(&data->terminal_candidates, word + i, (size_t)root_len));
             } else if (root_len == 2) {
+                bool allow_short_root = is_in_set(&data->short_roots, word + i, 2);
+                /* Never split 2-letter short_roots ("ei", "au", "öl") inside "ein..." (einem/einen/einer/einig)
+                 * or short lowercase words <= 6 bytes! */
+                if (allow_short_root) {
+                    if ((!is_capitalized && n <= 6) ||
+                        (j < (int)n &&
+                         byte_tolower((uint8_t)word[i]) == 'e' &&
+                         byte_tolower((uint8_t)word[i + 1]) == 'i' &&
+                         byte_tolower((uint8_t)word[j]) == 'n')) {
+                        allow_short_root = false;
+                    }
+                }
                 valid = (i == 0 && is_in_set(&data->initial_candidates, word + i, 2)) ||
                         is_in_set(&data->medial_candidates, word + i, 2) ||
                         (j == (int)n &&
                          is_in_set(&data->terminal_candidates, word + i, 2)) ||
-                        is_in_set(&data->short_roots, word + i, 2);
+                        allow_short_root;
             } else if (root_len == 1) {
                 valid = j == (int)n &&
                         is_in_set(&data->terminal_candidates, word + i, 1);
@@ -205,6 +319,17 @@ bool mg2p_morph_split(const char* lang, const char* word,
 
             if (j == (int)n) {
                 int score = root_len * root_len;
+                /* Capitalized German words are nouns/proper names, not 2nd-person verb inflections (-est/-st/-tet). */
+                if (is_capitalized && i > 0 &&
+                    ((root_len == 3 &&
+                      byte_tolower((uint8_t)word[i]) == 'e' &&
+                      byte_tolower((uint8_t)word[i + 1]) == 's' &&
+                      byte_tolower((uint8_t)word[i + 2]) == 't') ||
+                     (root_len == 2 &&
+                      byte_tolower((uint8_t)word[i]) == 's' &&
+                      byte_tolower((uint8_t)word[i + 1]) == 't'))) {
+                    score -= 12;
+                }
                 if (score > best_score) {
                     best_score = score;
                     best_next = (int)n;
@@ -242,8 +367,17 @@ bool mg2p_morph_split(const char* lang, const char* word,
                 if (dp[next_i].score == INF_SCORE) {
                     continue;
                 }
+                /* Never tear German 'ie' vowel digraph (geschri|eben, zugeschri|eben) unless left stem is an -i loan prefix! */
+                if (link_len == 0 && j >= 2 && next_i < (int)n &&
+                    byte_tolower((uint8_t)word[j - 1]) == 'i' &&
+                    byte_tolower((uint8_t)word[j]) == 'e' &&
+                    !is_allowed_i_loan_prefix(word + i, (size_t)root_len)) {
+                    continue;
+                }
 
-                int score = root_len * root_len - 10 + dp[next_i].score;
+                int prefix_bonus = (i == 0 && root_len >= 4 &&
+                                    is_in_set(&data->initial_candidates, word, (size_t)root_len)) ? 10 : 0;
+                int score = root_len * root_len - 10 + prefix_bonus + dp[next_i].score;
                 if (score > best_score) {
                     best_score = score;
                     best_next = next_i;
@@ -271,9 +405,25 @@ bool mg2p_morph_split(const char* lang, const char* word,
 
             bool is_prefix = is_in_set(&data->initial_candidates,
                                        word + current, root_len);
-            bool is_suffix =
-                is_in_set(&data->medial_candidates, word + current, root_len) ||
-                is_in_set(&data->terminal_candidates, word + current, root_len);
+            bool is_suffix = (current > 0) &&
+                (is_in_set(&data->medial_candidates, word + current, root_len) ||
+                 is_in_set(&data->terminal_candidates, word + current, root_len));
+            /* Capitalized German nouns ending in -test / -tests (Hörtest, Selbsttest, Bluttest)
+             * treat "test" as a compound noun stem rather than a 2nd-person preterite verb suffix. */
+            if (is_suffix && is_capitalized && current > 0 &&
+                ((root_len == 4 &&
+                  byte_tolower((uint8_t)word[current]) == 't' &&
+                  byte_tolower((uint8_t)word[current + 1]) == 'e' &&
+                  byte_tolower((uint8_t)word[current + 2]) == 's' &&
+                  byte_tolower((uint8_t)word[current + 3]) == 't') ||
+                 (root_len == 5 &&
+                  byte_tolower((uint8_t)word[current]) == 't' &&
+                  byte_tolower((uint8_t)word[current + 1]) == 'e' &&
+                  byte_tolower((uint8_t)word[current + 2]) == 's' &&
+                  byte_tolower((uint8_t)word[current + 3]) == 't' &&
+                  byte_tolower((uint8_t)word[current + 4]) == 's'))) {
+                is_suffix = false;
+            }
             bool is_root = !is_prefix && !is_suffix;
 
             if (result_len > 0 && previous_was_end && !is_suffix &&
@@ -288,10 +438,11 @@ bool mg2p_morph_split(const char* lang, const char* word,
             memcpy(result + result_len, word + current, part_len);
             result_len += part_len;
 
-            bool is_inseparable = is_in_set(&data->inseparable_prefixes,
+            bool is_inseparable = (current == 0) &&
+                                  is_in_set(&data->inseparable_prefixes,
                                             word + current, root_len);
-            previous_was_end =
-                is_root || is_suffix || (is_prefix && !is_inseparable);
+            previous_was_end = !is_inseparable &&
+                               (is_root || is_suffix || is_prefix);
             current = (size_t)next_i;
         }
         result[result_len] = '\0';

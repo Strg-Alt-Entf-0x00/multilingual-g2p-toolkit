@@ -116,13 +116,30 @@ const size_t DICT_IT_IT_SIZE = sizeof(DICT_IT_IT) / sizeof(DICT_IT_IT[0]);
  * ======================================================================== */
 
 static const mg2p_abbrev_entry_t IT_ABBREVS[] = {
-    {"Sig.", "signore", false},
     {"Sig.ra", "signora", false},
+    {"Sig.", "signore", false},
+    {"Dott.ssa", "dottoressa", false},
     {"Dott.", "dottore", false},
     {"Prof.", "professore", false},
     {"ecc.", "eccetera", false},
+    {"p. es.", "per esempio", false},
     {"es.", "esempio", false},
     {"km/h", "chilometri orari", false},
+    {"TB", "terabyte", true},
+    {"GB", "gigabyte", true},
+    {"MB", "megabyte", true},
+    {"KB", "kilobyte", true},
+    {"kB", "kilobyte", true},
+    {"GHz", "gigahertz", true},
+    {"MHz", "megahertz", true},
+    {"kHz", "chilohertz", true},
+    {"Hz", "hertz", true},
+    {"ms", "millisecondi", true},
+    {"dB", "decibel", true},
+    {"km", "chilometri", true},
+    {"cm", "centimetri", true},
+    {"mm", "millimetri", true},
+    {"kg", "chilogrammi", true},
 };
 
 static const char* const IT_UNITS[] = {

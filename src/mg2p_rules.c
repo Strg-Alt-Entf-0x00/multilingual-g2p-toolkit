@@ -72,6 +72,105 @@ static inline unsigned char step_char_post(const unsigned char* word, size_t wor
     return word[(*post_ptr)++];
 }
 
+/* True if lower[pos..stem_end) consists of >=1 consonants followed ONLY by a bare unstressed German ending
+ * (proving initial be-/ge-/er-/ver-/zer-/ent-/emp- is part of the simplex root, as in geben, gehen, gelbe, gerne,
+ * beste, beten, besen, betteln, erde, erben, ernte, ernst, erste, erker, ente, engel, enkel, ferse, ferkel, vers, zerren). */
+static bool has_no_root_vowel_after_prefix(const unsigned char* lower, size_t stem_end, size_t pos, unsigned char first_ch) {
+    if (pos >= stem_end) return true;
+    size_t p = pos;
+    size_t n_cons = 0;
+    while (p < stem_end) {
+        if (lower[p] == 0xC3 && p + 1 < stem_end) {
+            unsigned char c2 = lower[p + 1];
+            if (c2 == 0xA4 || c2 == 0xB6 || c2 == 0xBC) return false; /* ä/ö/ü is a full stem vowel */
+            if (c2 == 0x9F) { n_cons += 2; p += 2; continue; }        /* ß counts as consonant cluster */
+        }
+        if (is_ascii_vowel(lower[p])) break;
+        n_cons++;
+        p++;
+    }
+    if (n_cons == 0) return false;
+    if (p >= stem_end) return true; /* zero vowels after consonants (e.g. vers, fern, ernst, erst) */
+    size_t tail_len = stem_end - p;
+    char tail[16];
+    if (tail_len >= sizeof(tail)) return false;
+    memcpy(tail, lower + p, tail_len);
+    tail[tail_len] = '\0';
+    return (strcmp(tail, "e") == 0 || strcmp(tail, "en") == 0 || strcmp(tail, "er") == 0 ||
+            strcmp(tail, "ern") == 0 || strcmp(tail, "el") == 0 || strcmp(tail, "eln") == 0 ||
+            strcmp(tail, "es") == 0 || strcmp(tail, "em") == 0 ||
+            strcmp(tail, "ete") == 0 || strcmp(tail, "eten") == 0 || strcmp(tail, "etet") == 0 ||
+            (first_ch == 'b' && strcmp(tail, "et") == 0));
+}
+
+/* Returns byte length (2 or 3) of a genuine German inseparable prefix (be-, ge-, er-, ver-, zer-, ent-, emp-)
+ * at lower[stem_start..stem_end), or 0 if lower[stem_start..] is a simplex root. */
+static size_t detect_german_inseparable_prefix_len(const unsigned char* lower, size_t word_len, size_t stem_start) {
+    size_t stem_end = stem_start;
+    while (stem_end < word_len && lower[stem_end] != ' ' && lower[stem_end] != '-') {
+        stem_end++;
+    }
+    size_t rem = stem_end - stem_start;
+    if (rem < 5) return 0;
+    const char* s = (const char*)(lower + stem_start);
+
+    /* 3-letter inseparable prefixes: ver-, zer-, ent-, emp- */
+    if (strncmp(s, "ver", 3) == 0 || strncmp(s, "zer", 3) == 0 ||
+        strncmp(s, "ent", 3) == 0 || strncmp(s, "emp", 3) == 0) {
+        if (has_no_root_vowel_after_prefix(lower, stem_end, stem_start + 3, (unsigned char)s[0])) {
+            return 0;
+        }
+        if (strncmp(s, "ver", 3) == 0 &&
+            (strncmp(s, "versen", 6) == 0 && rem == 6)) {
+            return 0; /* Versen (dative plural of Vers) */
+        }
+        if (strncmp(s, "zer", 3) == 0 && strncmp(s, "zerr", 4) == 0 &&
+            has_no_root_vowel_after_prefix(lower, stem_end, stem_start + 4, 'z')) {
+            return 0; /* zerren, zerrte, zerrten */
+        }
+        if (strncmp(s, "ent", 3) == 0 &&
+            (strncmp(s, "ente", 4) == 0 && (rem == 4 || (rem == 5 && s[4] == 'n')))) {
+            return 0; /* Ente, Enten */
+        }
+        return 3;
+    }
+
+    /* 2-letter inseparable prefixes: be-, ge-, er- */
+    if (strncmp(s, "be", 2) == 0 || strncmp(s, "ge", 2) == 0) {
+        if (has_no_root_vowel_after_prefix(lower, stem_end, stem_start + 2, (unsigned char)s[0])) {
+            return 0;
+        }
+        /* Exclude simplex vowel-digraph roots starting with be-/ge- (Beere, Beet, Bein, Beil, Beute, Geier, Geist, Geige, Geiz) */
+        static const char* const SIMPLEX_BE_GE[] = {
+            "beer", "beet", "beil", "bein", "beut", "beug", "beul",
+            "geier", "geist", "geig", "geiz", "gei\xc3\x9f", "geil"
+        };
+        for (size_t k = 0; k < sizeof(SIMPLEX_BE_GE) / sizeof(SIMPLEX_BE_GE[0]); k++) {
+            size_t sl = strlen(SIMPLEX_BE_GE[k]);
+            if (rem >= sl && strncmp(s, SIMPLEX_BE_GE[k], sl) == 0) return 0;
+        }
+        return 2;
+    }
+
+    if (strncmp(s, "er", 2) == 0) {
+        if (has_no_root_vowel_after_prefix(lower, stem_end, stem_start + 2, 'e')) {
+            return 0;
+        }
+        /* Exclude simplex German er- roots and their derivatives (Erde/erdig, Erbe/Erbse/Erbschaft/erblich, Ernte, Ernst, Erste, Erzbischof) */
+        static const char* const SIMPLEX_ER[] = {
+            "erd", "erbse", "erbsch", "erbgut", "erbfolg", "erblich", "erbte", "erbten",
+            "erker", "ernte", "ernst", "erst", "erzbischof", "erzfeind", "erzherzog", "erzengel", "erika", "erich"
+        };
+        for (size_t k = 0; k < sizeof(SIMPLEX_ER) / sizeof(SIMPLEX_ER[0]); k++) {
+            size_t sl = strlen(SIMPLEX_ER[k]);
+            if (rem >= sl && strncmp(s, SIMPLEX_ER[k], sl) == 0) return 0;
+        }
+        return 2;
+    }
+
+    return 0;
+}
+
 static int count_stem_vowels_pre(const unsigned char* word, size_t word_len, int pre_ptr) {
     if (pre_ptr < 0) return 0;
     if ((size_t)pre_ptr >= word_len) pre_ptr = (int)word_len - 1;
@@ -80,6 +179,14 @@ static int count_stem_vowels_pre(const unsigned char* word, size_t word_len, int
         stem_start--;
     }
     stem_start++;
+
+    /* Do not count an unstressed German inseparable prefix (be-, ge-, er-, ver-, zer-, ent-, emp-)
+     * as a preceding root vowel, so root stems (Bemerkung, Entfernung, Versenkung, erlebt, bequem)
+     * never falsely trigger post-tonic vowel reduction! */
+    size_t insep_len = detect_german_inseparable_prefix_len(word, word_len, (size_t)stem_start);
+    if (insep_len > 0 && pre_ptr >= stem_start + (int)insep_len) {
+        stem_start += (int)insep_len;
+    }
 
     int vowel_count = 0;
     bool in_vowel = false;
@@ -262,6 +369,201 @@ static int match_rule(const unsigned char* word, size_t word_len, size_t pos, co
     return points;
 }
 
+static const char* resolve_foreign_switch_rule(const char* match_str, const char* orig_ph) {
+    if (!match_str || !orig_ph) return NULL;
+    static const struct { const char* m; const char* ph; } MAP[] = {
+        {"air", "E:6"}, {"baby", "'be:bi:"}, {"bike", "baIk"}, {"blue", "blu:"},
+        {"board", "bo:6d"}, {"boom", "bu:m"}, {"coat", "koUt"}, {"cow", "kaU"},
+        {"crew", "kru:"}, {"cup", "kap"}, {"deal", "di:l"}, {"dge", "dZ"},
+        {"drive", "draIv"}, {"drug", "drag"}, {"entert", "Ent6t"}, {"free", "fri:"},
+        {"ght", "t"}, {"green", "gri:n"}, {"guide", "gaId"}, {"high", "haI"},
+        {"igh", "aI"}, {"lady", "'le:di:"}, {"load", "loUd"}, {"micro", "maIkro:"},
+        {"ms", "mIs"}, {"nce", "ns"}, {"nces", "ns@s"}, {"ness", "nEs"},
+        {"new", "nju:"}, {"pool", "pu:l"}, {"safe", "seIf"}, {"screen", "skri:n"},
+        {"shop", "SOp"}, {"sky", "skaI"}, {"speed", "spi:d"}, {"street", "stri:t"},
+        {"style", "staIl"}, {"synthesi", "zYnt@saI"}, {"talk", "to:k"}, {"teen", "ti:n"},
+        {"touch", "tatS"}, {"thrill", "trIl"}, {"trail", "treIl"}, {"tranqu", "trankv"},
+        {"translat", "transleIt"}, {"tw", "tv"}, {"under", "and6"}, {"user", "'ju:z6"},
+        {"wh", "v"}, {"ware", "vE:6"}, {"work", "vY:6k"}, {"y", "i"},
+        {"\xc4\x85", "o"}, {"\xc4\x87", "tS"}, {"\xc4\x99", "E"}, {"\xc5\x82", "l"},
+        {"\xc5\x84", "n"}, {"\xc5\x9b", "S"}, {"\xc5\xbc", "Z"}, {"\xc5\xba", "Z"}
+    };
+    for (size_t k = 0; k < sizeof(MAP) / sizeof(MAP[0]); k++) {
+        if (strcmp(match_str, MAP[k].m) == 0) {
+            return MAP[k].ph;
+        }
+    }
+    return NULL;
+}
+
+/* True if the substring lower[pos..len) consists of >=1 consonants followed ONLY by a bare inflectional e/er/es/em/et/ete/eten
+ * (i.e. zero lexical stem vowels after initial "be"/"ge", proving "be"/"ge" is the root as in beste, bester, bete, betete, gebe, gelbe, gerne). */
+static bool has_no_stem_vowel_after_be_ge(const unsigned char* lower, size_t len, size_t pos) {
+    if (pos >= len) return true;
+    /* Must start with at least one consonant (so be-ehren / be-enden stay prefixes) */
+    size_t p = pos;
+    size_t n_cons = 0;
+    while (p < len) {
+        if (lower[p] == 0xC3 && p + 1 < len) {
+            unsigned char c2 = lower[p + 1];
+            if (c2 == 0xA4 || c2 == 0xB6 || c2 == 0xBC) return false; /* ä/ö/ü is a full stem vowel */
+            if (c2 == 0x9F) { n_cons += 2; p += 2; continue; }        /* ß counts as consonant cluster */
+        }
+        if (is_ascii_vowel(lower[p])) break;
+        n_cons++;
+        p++;
+    }
+    if (n_cons == 0 || p >= len) return false;
+    const char* tail = (const char*)(lower + p);
+    return (strcmp(tail, "e") == 0 || strcmp(tail, "er") == 0 || strcmp(tail, "es") == 0 ||
+            strcmp(tail, "em") == 0 || strcmp(tail, "ete") == 0 || strcmp(tail, "eten") == 0 ||
+            (lower[0] == 'b' && strcmp(tail, "et") == 0));
+}
+
+/* Morphophonological stem-vowel quantity preservation before German inflectional/derivational consonant suffixes
+ * (-t/-te/-ten/-st/-ste/-sten/-chen/-lein/-lich/-heit/-keit/-sam) and short a before -rt (warten, Garten, Karte, hart). */
+static bool match_german_stem_quantity(const unsigned char* lower, size_t text_len, size_t pos,
+                                       const char** out_ph, size_t* out_consume) {
+    static const struct {
+        const char* pat;
+        size_t      v_off;      /* byte offset of target vowel inside pat */
+        size_t      v_consume;  /* bytes to consume starting at v_off */
+        const char* ph;
+        bool        at_stem_or_prefix_only;
+    } STEMS[] = {
+        /* Long [øː] ("Y:") stems */
+        {"h\xc3\xb6rt",      1, 2, "Y:", false}, /* hörte, hörten, gehört, gehörten, aufhörte */
+        {"geh\xc3\xb6r",     3, 2, "Y:", false}, /* gehört, gehörte, gehörten */
+        {"beh\xc3\xb6rd",    3, 2, "Y:", false}, /* Behörde, Behörden */
+        {"gr\xc3\xb6\xc3\x9f", 2, 2, "Y:", false}, /* Größe, größer, größte, größten */
+        {"sch\xc3\xb6nst",   3, 2, "Y:", false}, /* schönste, schönsten, schönster */
+        {"sch\xc3\xb6nheit", 3, 2, "Y:", false}, /* Schönheit */
+        {"h\xc3\xb6" "chst", 1, 2, "Y:", false}, /* höchste, höchsten, höchstens */
+        {"h\xc3\xb6" "flich",1, 2, "Y:", false}, /* höflich, Höflichkeit */
+        {"m\xc3\xb6glich",   1, 2, "Y:", false}, /* möglich, mögliche, möglichst, Möglichkeit, unmöglich */
+        {"tr\xc3\xb6st",     2, 2, "Y:", false}, /* trösten, tröstete, getröstet */
+        {"st\xc3\xb6rt",     2, 2, "Y:", false}, /* störte, gestört, zerstört */
+        {"l\xc3\xb6st",      1, 2, "Y:", false}, /* löste, gelöst, Erlösung */
+        {"gew\xc3\xb6hn",    3, 2, "Y:", false}, /* gewöhnt, gewöhnlich */
+        {"str\xc3\xb6mt",    3, 2, "Y:", false}, /* strömte */
+        {"fr\xc3\xb6hlich",  2, 3, "Y:", false}, /* fröhlich (consumes öh) */
+        /* Long [ɛː] ("E:") / Mädchen ("e:") stems */
+        {"m\xc3\xa4" "dchen",1, 2, "e:", false}, /* Mädchen (/ˈmeːtçən/) */
+        {"m\xc3\xa4rchen",   1, 2, "E:", false}, /* Märchen */
+        {"st\xc3\xa4" "bchen",2,2, "E:", false}, /* Stäbchen */
+        {"n\xc3\xa4" "chst", 1, 2, "E:", false}, /* nächste, nächsten, zunächst */
+        {"n\xc3\xa4mlich",   1, 2, "E:", false}, /* nämlich */
+        {"t\xc3\xa4glich",   1, 2, "E:", false}, /* täglich, alltäglich */
+        {"m\xc3\xa4hlich",   1, 3, "E:", false}, /* allmählich (consumes äh) */
+        {"kl\xc3\xa4rt",     2, 2, "E:", false}, /* klärte, erklärt, erklärte */
+        {"z\xc3\xa4hlt",     1, 3, "E:", false}, /* zählte, erzählt, erzählte */
+        {"w\xc3\xa4hlt",     1, 3, "E:", false}, /* wählte, gewählt */
+        {"tr\xc3\xa4gheit",  2, 2, "E:", false}, /* Trägheit */
+        {"tr\xc3\xa4glich",  2, 2, "E:", false}, /* erträglich, unerträglich, verträglich, zuträglich */
+        {"m\xc3\xa4\xc3\x9fig", 1, 2, "E:", false}, /* mäßig, regelmäßig */
+        {"geb\xc3\xa4rd",    3, 2, "E:", false}, /* Gebärde, Gebärden */
+        /* Long [yː] ("y:") stems */
+        {"f\xc3\xbcgte",     1, 2, "y:", false}, /* fügte, fügten */
+        {"gef\xc3\xbcgt",    3, 2, "y:", false}, /* gefügt, hinzugefügt */
+        {"sp\xc3\xbcrt",     2, 2, "y:", false}, /* spürte, spürten, gespürt */
+        {"f\xc3\xbchrt",     1, 3, "y:", false}, /* führte, geführt */
+        {"r\xc3\xbchrt",     1, 3, "y:", false}, /* rührte, berührt */
+        {"gr\xc3\xbc\xc3\x9ft", 2, 2, "y:", false}, /* grüßte, begrüßte */
+        {"b\xc3\xbc\xc3\x9ft",  1, 2, "y:", false}, /* büßte */
+        {"\xc3\xbc" "bte",   0, 2, "y:", true},  /* übte, übten, geübte, verübte */
+        {"ge\xc3\xbc" "bt",  2, 2, "y:", false}, /* geübt */
+        /* Long [aː] ("A:"), [eː] ("e:"), [oː] ("o:"), [uː] ("u:") stems */
+        {"fragt",            2, 1, "A:", false}, /* fragte, fragten, gefragt */
+        {"wagt",             1, 1, "A:", true},  /* wagte, wagten, gewagt */
+        {"gewagt",           3, 1, "A:", false},
+        {"klagt",            2, 1, "A:", false}, /* klagte, beklagte, angeklagt */
+        {"plagt",            2, 1, "A:", false}, /* plagte, geplagt */
+        {"behagl",           3, 1, "A:", false}, /* behaglich */
+        {"atmet",            0, 1, "A:", true},  /* atmete, atmeten, geatmet */
+        {"geatmet",          2, 1, "A:", false},
+        {"sparsam",          2, 1, "A:", false}, /* sparsam */
+        {"mutma\xc3\x9f",    1, 1, "u:", false}, /* mutmaßlich (first u: long!) */
+        {"ma\xc3\x9flich",   1, 1, "A:", false}, /* mutmaßlich, maßlich (a: long!) */
+        {"legt",             1, 1, "e:", true},  /* legte, legten, überlegte */
+        {"gelegt",           3, 1, "e:", false},
+        {"\xc3\xbc" "berlegt", 5, 1, "e:", false},
+        {"pflegt",           3, 1, "e:", false}, /* pflegte, gepflegt */
+        {"bewegt",           3, 1, "e:", false}, /* bewegte, bewegt */
+        {"lebt",             1, 1, "e:", true},  /* lebte, lebten, erlebt, gelebt */
+        {"gelebt",           3, 1, "e:", false},
+        {"erlebt",           3, 1, "e:", false},
+        {"klebt",            2, 1, "e:", false}, /* klebte, geklebt */
+        {"schwebt",          4, 1, "e:", false}, /* schwebte */
+        {"strebt",           3, 1, "e:", false}, /* strebte */
+        {"vergebl",          4, 1, "e:", false}, /* vergeblich */
+        {"erstes",           0, 1, "e:", true},  /* erstes, erster, ersten, erste, erstens */
+        {"erster",           0, 1, "e:", true},
+        {"ersten",           0, 1, "e:", true},
+        {"erste",            0, 1, "e:", true},
+        {"lobt",             1, 1, "o:", true},  /* lobte, lobten, gelobt */
+        {"gelobt",           3, 1, "o:", false},
+        {"tobt",             1, 1, "o:", true},  /* tobte */
+        {"torheit",          1, 1, "o:", false}, /* Torheit, Torheiten */
+        {"klugheit",         2, 1, "u:", false}, /* Klugheit */
+        {"kuchen",           1, 1, "u:", false}, /* Kuchen */
+        {"ursach",           0, 1, "u:", true},  /* Ursache, Ursachen, verursachte */
+        {"verursach",        3, 1, "u:", false},
+        {"urspr",            0, 1, "u:", true},  /* Ursprung, ursprünglich */
+        {"urwald",           0, 1, "u:", true},  /* Urwald */
+        {"uralt",            0, 1, "u:", true},  /* uralt */
+        /* Short [a] ("a") before -rt and short [ɔ] ("O") in Hochzeit* */
+        {"wartet",           1, 1, "a",  false}, /* wartete, gewartet, erwartet, erwartete */
+        {"warten",           1, 1, "a",  false}, /* warten, erwarten */
+        {"warte",            1, 1, "a",  false}, /* warte, erwarte */
+        {"garten",           1, 1, "a",  false}, /* Garten, Kindergarten */
+        {"karte",            1, 1, "a",  false}, /* Karte, Karten */
+        {"startet",          2, 1, "a",  false}, /* startete, gestartet */
+        {"starten",          2, 1, "a",  false}, /* starten */
+        {"hochzeit",         1, 1, "O",  false}, /* Hochzeit, Hochzeitsreise, Hochzeitstag */
+    };
+
+    for (size_t k = 0; k < sizeof(STEMS) / sizeof(STEMS[0]); k++) {
+        size_t v_off = STEMS[k].v_off;
+        if (pos < v_off) continue;
+        size_t start = pos - v_off;
+        size_t plen = strlen(STEMS[k].pat);
+        if (start + plen > text_len) continue;
+        if (STEMS[k].at_stem_or_prefix_only && start != 0 && lower[start - 1] != '-') {
+            continue;
+        }
+        if (strncmp((const char*)(lower + start), STEMS[k].pat, plen) == 0) {
+            *out_ph = STEMS[k].ph;
+            *out_consume = STEMS[k].v_consume;
+            return true;
+        }
+    }
+    /* Exact word-form "hart" / "harte" / "harten" / "hartem" / "hartes" / "harter" (not zart/Bart/Art/Fahrt) */
+    if (pos >= 1 && lower[pos - 1] == 'h' && (pos - 1 == 0 || lower[pos - 2] == '-') &&
+        pos + 3 <= text_len && strncmp((const char*)(lower + pos), "art", 3) == 0) {
+        size_t after = pos + 3;
+        if (after == text_len ||
+            (after + 1 == text_len && lower[after] == 'e') ||
+            (after + 2 == text_len && lower[after] == 'e' &&
+             (lower[after + 1] == 'n' || lower[after + 1] == 'm' || lower[after + 1] == 's' || lower[after + 1] == 'r'))) {
+            *out_ph = "a";
+            *out_consume = 1;
+            return true;
+        }
+    }
+    return false;
+}
+/* True if phonemes_out emitted so far contains at least one non-schwa vowel (so a root vowel already exists). */
+static bool emitted_has_full_vowel(const char* ph_out) {
+    for (size_t k = 0; ph_out[k] != '\0'; ++k) {
+        char c = ph_out[k];
+        if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' || c == 'y' ||
+            c == 'A' || c == 'E' || c == 'I' || c == 'O' || c == 'U' || c == 'W' || c == 'Y') {
+            return true;
+        }
+    }
+    return false;
+}
+
 mg2p_err_t mg2p_de_DE_text_to_phonemes(const char* text, char* phonemes_out, size_t out_size) {
     if (!phonemes_out || out_size == 0) {
         return MG2P_ERR_INVALID_ARG;
@@ -389,6 +691,102 @@ mg2p_err_t mg2p_de_DE_text_to_phonemes(const char* text, char* phonemes_out, siz
             continue;
         }
 
+        /* Orthographic German prefix handling at word/morpheme start:
+         *  1. Inseparable prefixes (be-, ge-, er-, ver-, zer-, ent-, emp-) emit unstressed '%'
+         *     and inject a glottal stop '_!' before any vowel-initial stem (ereignet -> %E6_!aIgn@t,
+         *     geöffnet -> g%@_!Wfn@t, beobachten -> b%@_!o:baxt@n, Verachtung -> f%E6_!axtUN).
+         *  2. Stressed prefixes (un-, ur-, auf-, an-, über-) before a vowel-initial stem inject '_!'. */
+        if (i == 0 || lower[i - 1] == '-') {
+            size_t insep = detect_german_inseparable_prefix_len(lower, text_len, i);
+            if (insep > 0) {
+                bool next_v = is_vowel_at(lower, text_len, (int)(i + insep));
+                bool next_r = (i + insep < text_len && lower[i + insep] == 'r');
+                const char* pfx_ph = NULL;
+                size_t pfx_consume = insep;
+                const char* s = (const char*)(lower + i);
+                if (insep == 2 && strncmp(s, "er", 2) == 0) {
+                    pfx_ph = next_v ? "%E6_!" : (next_r ? "%E6" : "%Er");
+                } else if (insep == 3 && strncmp(s, "ver", 3) == 0) {
+                    pfx_ph = next_v ? "f%E6_!" : (next_r ? "f%E6" : "f%Er");
+                } else if (insep == 3 && strncmp(s, "zer", 3) == 0) {
+                    pfx_ph = next_v ? "ts%E6_!" : (next_r ? "ts%E6" : "ts%Er");
+                } else if (insep == 3 && strncmp(s, "ent", 3) == 0) {
+                    pfx_ph = next_v ? "%Ent_!" : "%Ent";
+                } else if (insep == 3 && strncmp(s, "emp", 3) == 0) {
+                    if (i + 3 < text_len && lower[i + 3] == 'f') {
+                        pfx_ph = "%EmpF";
+                        pfx_consume = 4;
+                    } else {
+                        pfx_ph = next_v ? "%Emp_!" : "%Emp";
+                    }
+                } else if (insep == 2 && strncmp(s, "be", 2) == 0 && next_v) {
+                    pfx_ph = "b%@_!";
+                } else if (insep == 2 && strncmp(s, "ge", 2) == 0 && next_v) {
+                    pfx_ph = "g%@_!";
+                }
+                if (pfx_ph) {
+                    size_t plen = strlen(pfx_ph);
+                    if (plen >= out_size - out_idx) {
+                        phonemes_out[0] = '\0';
+                        return MG2P_ERR_BUFFER_TOO_SMALL;
+                    }
+                    memcpy(phonemes_out + out_idx, pfx_ph, plen + 1);
+                    out_idx += plen;
+                    i += pfx_consume;
+                    continue;
+                }
+            } else if (i == 0 && text_len >= 6) {
+                /* Stressed prefix + vowel-initial stem glottal stop (unangenehm, unerträglich, unendlich, Aufenthalt, Anerkennung, Anordnung) */
+                const char* sp_ph = NULL;
+                size_t sp_len = 0;
+                if (strncmp((const char*)lower, "un", 2) == 0 && is_vowel_at(lower, text_len, 2) &&
+                    strncmp((const char*)lower, "unten", 5) != 0 && strncmp((const char*)lower, "unter", 5) != 0 &&
+                    strncmp((const char*)lower, "uni", 3) != 0 && strncmp((const char*)lower, "unser", 5) != 0) {
+                    bool shift_un = (strncmp((const char*)lower, "unendlich", 9) == 0 ||
+                                     strncmp((const char*)lower, "unertr\xc3\xa4glich", 13) == 0 ||
+                                     strncmp((const char*)lower, "unaufh\xc3\xb6rlich", 13) == 0 ||
+                                     strncmp((const char*)lower, "unab", 4) == 0);
+                    sp_ph = shift_un ? ",Un_!'" : "'Un,_!";
+                    sp_len = 2;
+                } else if (strncmp((const char*)lower, "aufent", 6) == 0) {
+                    sp_ph = "'aUf,_!";
+                    sp_len = 3;
+                } else if ((strncmp((const char*)lower, "anerk", 5) == 0 ||
+                            strncmp((const char*)lower, "anord", 5) == 0)) {
+                    sp_ph = "'an,_!";
+                    sp_len = 2;
+                }
+                if (sp_ph) {
+                    size_t plen = strlen(sp_ph);
+                    if (plen >= out_size - out_idx) {
+                        phonemes_out[0] = '\0';
+                        return MG2P_ERR_BUFFER_TOO_SMALL;
+                    }
+                    memcpy(phonemes_out + out_idx, sp_ph, plen + 1);
+                    out_idx += plen;
+                    i += sp_len;
+                    continue;
+                }
+            }
+        }
+
+        /* Check morphophonological stem-vowel quantity override before generic context rules */
+        {
+            const char* qty_ph = NULL;
+            size_t qty_consume = 0;
+            if (match_german_stem_quantity(lower, text_len, i, &qty_ph, &qty_consume)) {
+                size_t plen = strlen(qty_ph);
+                if (plen >= out_size - out_idx) {
+                    phonemes_out[0] = '\0';
+                    return MG2P_ERR_BUFFER_TOO_SMALL;
+                }
+                memcpy(phonemes_out + out_idx, qty_ph, plen + 1);
+                out_idx += plen;
+                i += qty_consume;
+                continue;
+            }
+        }
+
         int best_points = -1;
         const mg2p_compiled_rule_t* best_rule = NULL;
 
@@ -400,10 +798,10 @@ mg2p_err_t mg2p_de_DE_text_to_phonemes(const char* text, char* phonemes_out, siz
                     const mg2p_rule_group_t* g2 = &DE_GROUPS2[g2_idx].group;
                     for (size_t r = 0; r < g2->count; r++) {
                         const mg2p_compiled_rule_t* rule = &g2->rules[r];
-                        if (strstr(rule->phonemes, "_^_") != NULL && text_len != strlen(rule->match_str)) {
+                        size_t mlen = strlen(rule->match_str);
+                        if (strstr(rule->phonemes, "_^_") != NULL && mlen <= 2 && text_len != mlen) {
                             continue;
                         }
-                        size_t mlen = strlen(rule->match_str);
                         if (strncmp((const char*)lower + i, rule->match_str, mlen) == 0) {
                             int pts = match_rule(lower, text_len, i, rule);
                             if (pts > 0) pts += 35; // groups2 boost!
@@ -428,10 +826,10 @@ mg2p_err_t mg2p_de_DE_text_to_phonemes(const char* text, char* phonemes_out, siz
 
         for (size_t r = 0; r < group->count; r++) {
             const mg2p_compiled_rule_t* rule = &group->rules[r];
-            if (strstr(rule->phonemes, "_^_") != NULL && text_len != strlen(rule->match_str)) {
+            size_t mlen = strlen(rule->match_str);
+            if (strstr(rule->phonemes, "_^_") != NULL && mlen <= 2 && text_len != mlen) {
                 continue;
             }
-            size_t mlen = strlen(rule->match_str);
             if (strncmp((const char*)lower + i, rule->match_str, mlen) == 0) {
                 int pts = match_rule(lower, text_len, i, rule);
                 if (pts != -1 && pts > best_points) {
@@ -443,19 +841,80 @@ mg2p_err_t mg2p_de_DE_text_to_phonemes(const char* text, char* phonemes_out, siz
 
         if (best_rule && best_points >= 0) {
             ESP_LOGD("RULES", "MATCH: '%s' -> '%s' (pts: %d)", best_rule->match_str, best_rule->phonemes, best_points);
-            if (strstr(best_rule->phonemes, "_^_") != NULL) {
-                ESP_LOGE("RULES", "Language-switch rule is unsupported in this build");
-                phonemes_out[0] = '\0';
-                return MG2P_ERR_NOT_SUPPORTED;
+            const char* emit_ph = best_rule->phonemes;
+            if (strstr(emit_ph, "_^_") != NULL) {
+                emit_ph = resolve_foreign_switch_rule(best_rule->match_str, emit_ph);
+                if (!emit_ph) {
+                    /* Fallback gracefully to single-character progression instead of aborting phonemization! */
+                    if (out_idx + 1 >= out_size) {
+                        phonemes_out[0] = '\0';
+                        return MG2P_ERR_BUFFER_TOO_SMALL;
+                    }
+                    phonemes_out[out_idx++] = lower[i++];
+                    phonemes_out[out_idx] = '\0';
+                    continue;
+                }
+            } else if (strcmp(best_rule->match_str, "ge") == 0 &&
+                       (strncmp(emit_ph, "g@", 2) == 0 || strcmp(emit_ph, "gE2") == 0) &&
+                       i + 4 <= text_len && lower[i + 2] == 'l' &&
+                       (lower[i + 3] == 't' || lower[i + 3] == 'd' || lower[i + 3] == 'b')) {
+                /* Stem "gelt-" / "geld-" / "gelb-" after prefix (vergelten, Vergeltung, Vergeltungsdrang, Entgelt) is [gɛl-], never prefix [gə-]! */
+                emit_ph = (i == 3 && (strncmp((const char*)lower, "ver", 3) == 0 || strncmp((const char*)lower, "ent", 3) == 0))
+                          ? "g'E" : "gE";
+            } else if (strcmp(best_rule->match_str, "e") == 0 &&
+                       (emit_ph[0] == '@' || strcmp(emit_ph, "E2") == 0) &&
+                       i >= 1 && lower[i - 1] == 'g' && i + 3 <= text_len && lower[i + 1] == 'l' &&
+                       (lower[i + 2] == 't' || lower[i + 2] == 'd' || lower[i + 2] == 'b')) {
+                emit_ph = (i == 4 && (strncmp((const char*)lower, "ver", 3) == 0 || strncmp((const char*)lower, "ent", 3) == 0))
+                          ? "'E" : "E";
+            } else if (strcmp(best_rule->match_str, "el") == 0 && strncmp(emit_ph, "@l", 2) == 0 &&
+                       i >= 1 && lower[i - 1] == 'g' && i + 3 <= text_len &&
+                       (lower[i + 2] == 't' || lower[i + 2] == 'd' || lower[i + 2] == 'b')) {
+                emit_ph = (i == 4 && (strncmp((const char*)lower, "ver", 3) == 0 || strncmp((const char*)lower, "ent", 3) == 0))
+                          ? "'El" : "El";
+            } else if (i == 0 && (strcmp(best_rule->match_str, "be") == 0 || strcmp(best_rule->match_str, "ge") == 0) &&
+                       emit_ph[1] == '@' && has_no_stem_vowel_after_be_ge(lower, text_len, 2)) {
+                /* Root words starting with be-/ge- + consonants + bare -e/-er/-es/-ete (beste, bester, bestes, bete, betete, gebe, gelbe, gerne) */
+                bool single_cons_open = (2 + 1 < text_len && !is_ascii_vowel(lower[2]) && lower[2] != 0xC3 && lower[3] == 'e');
+                if (lower[0] == 'b') emit_ph = single_cons_open ? "b'e:" : "b'E";
+                else                 emit_ph = single_cons_open ? "g'e:" : "g'E";
+            } else if (lower[i] == 'e' && (emit_ph[0] == '@' || strcmp(emit_ph, "E2") == 0) &&
+                       i >= 2 && i + 1 < text_len && out_idx >= 2 &&
+                       (strncmp((const char*)lower, "be", 2) == 0 || strncmp((const char*)lower, "ge", 2) == 0) &&
+                       !emitted_has_full_vowel(phonemes_out)) {
+                /* Never reduce the FIRST root vowel after unstressed prefix be-/ge- to schwa (@, @-, @n, @l, E2)!
+                 * Fixes beendet (bəʔˈɛndət), belebt (bəlˈeːpt), gelebt (ɡəlˈeːpt), geklebt (ɡəklˈeːpt), Gesetz (ɡəzˈɛts),
+                 * bedenke (bədˈɛŋkə), gedenke (ɡədˈɛŋkə), gewendet (ɡəvˈɛndət), gemeldet (ɡəmˈɛldət), gepreßt (ɡəpʁˈɛst). */
+                if (strcmp(emit_ph, "@n") == 0) {
+                    emit_ph = (i == 2) ? "_!'En" : "'En";
+                } else if (strcmp(emit_ph, "@l") == 0) {
+                    emit_ph = (i == 2) ? "_!'El" : "'El";
+                } else if (strcmp(emit_ph, "@") == 0 || strcmp(emit_ph, "@-") == 0 || strcmp(emit_ph, "E2") == 0) {
+                    if (i == 2) {
+                        emit_ph = "_!'E";
+                    } else {
+                        bool open_or_voiced_part =
+                            (i + 2 < text_len && !is_ascii_vowel(lower[i + 1]) && lower[i + 1] != 0xC3 && is_ascii_vowel(lower[i + 2]) &&
+                             !(lower[i + 1] == 't' && lower[i + 2] == 'z')) ||
+                            (i + 3 == text_len && (lower[i + 1] == 'b' || lower[i + 1] == 'g' || lower[i + 1] == 'd') && lower[i + 2] == 't');
+                        emit_ph = open_or_voiced_part ? "'e:" : "'E";
+                    }
+                }
+            } else if (lower[i] == 'a' && strlen(best_rule->match_str) == 1 &&
+                       i + 6 <= text_len && strncmp((const char*)lower + i, "arbeit", 6) == 0 &&
+                       ((i == 2 && (strncmp((const char*)lower, "be", 2) == 0 || strncmp((const char*)lower, "er", 2) == 0)) ||
+                        (i == 3 && strncmp((const char*)lower, "ver", 3) == 0))) {
+                /* Prefixed -arbeit* (verarbeiten, verarbeitet, bearbeiten, erarbeiten) requires glottal onset + stem stress _!'a */
+                emit_ph = "_!'a";
             }
-            size_t ph_len = strlen(best_rule->phonemes);
+            size_t ph_len = strlen(emit_ph);
             if (ph_len >= out_size - out_idx) {
                 ESP_LOGE("RULES", "Output buffer too small while applying rule '%s'",
                          best_rule->match_str);
                 phonemes_out[0] = '\0';
                 return MG2P_ERR_BUFFER_TOO_SMALL;
             }
-            memcpy(phonemes_out + out_idx, best_rule->phonemes, ph_len + 1);
+            memcpy(phonemes_out + out_idx, emit_ph, ph_len + 1);
             out_idx += ph_len;
             i += strlen(best_rule->match_str);
         } else {

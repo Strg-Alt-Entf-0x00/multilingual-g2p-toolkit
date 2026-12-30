@@ -9,18 +9,33 @@
 #include <stdio.h>
 
 static const mg2p_abbrev_entry_t SPANISH_ABBREVS[] = {
-    {"Sr.", "señor", false},
-    {"Sra.", "señora", false},
     {"Srta.", "señorita", false},
-    {"Dr.", "doctor", false},
+    {"Sra.", "señora", false},
+    {"Sr.", "señor", false},
     {"Dra.", "doctora", false},
+    {"Dr.", "doctor", false},
     {"Prof.", "profesor", false},
-    {"Ud.", "usted", false},
     {"Uds.", "ustedes", false},
+    {"Ud.", "usted", false},
     {"etc.", "etcétera", false},
     {"p. ej.", "por ejemplo", false},
     {"km/h", "kilómetros por hora", false},
     {"n.º", "número", false},
+    {"TB", "terabytes", true},
+    {"GB", "gigabytes", true},
+    {"MB", "megabytes", true},
+    {"KB", "kilobytes", true},
+    {"kB", "kilobytes", true},
+    {"GHz", "gigahercios", true},
+    {"MHz", "megahercios", true},
+    {"kHz", "kilohercios", true},
+    {"Hz", "hercios", true},
+    {"ms", "milisegundos", true},
+    {"dB", "decibelios", true},
+    {"km", "kilómetros", true},
+    {"cm", "centímetros", true},
+    {"mm", "milímetros", true},
+    {"kg", "kilogramos", true},
 };
 
 static const char* const ES_UNITS[] = {

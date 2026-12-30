@@ -542,7 +542,88 @@ mg2p_err_t mg2p_translator_phonemize(mg2p_translator_t* translator,
             if (mg2p_morph_split(translator->locale, words[i],
                                    morphed_word, sizeof(morphed_word))) {
                 MG2P_DEBUG("Morphological split: %s -> %s", words[i], morphed_word);
-                err = mg2p_text_to_phonemes(translator->locale, morphed_word, phonemes, sizeof(phonemes));
+                bool used_subdict = false;
+                if (!options || !options->rules_only) {
+                    /* Check whether any hyphen-split compound morpheme hits the exception dictionary
+                     * (e.g. drei-und-vierzig -> vierzig = f'I6tsIC, Computer-test -> computer = kOmpj'u:t6). */
+                    char split_copy[128];
+                    strlcpy(split_copy, morphed_word, sizeof(split_copy));
+                    char* parts[16];
+                    size_t n_parts = 0;
+                    char* save_p = split_copy;
+                    while (save_p && *save_p && n_parts < 16) {
+                        parts[n_parts++] = save_p;
+                        char* hy = strchr(save_p, '-');
+                        if (hy) {
+                            *hy = '\0';
+                            save_p = hy + 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    bool any_dict_hit = false;
+                    for (size_t pi = 0; pi < n_parts; pi++) {
+                        char part_low[128];
+                        if (lowercase_german_word(parts[pi], part_low, sizeof(part_low))) {
+                            if (strcmp(part_low, "er") == 0 || strcmp(part_low, "es") == 0 ||
+                                strcmp(part_low, "der") == 0 || strcmp(part_low, "die") == 0 ||
+                                strcmp(part_low, "das") == 0 || strcmp(part_low, "dem") == 0 ||
+                                strcmp(part_low, "den") == 0 || strcmp(part_low, "des") == 0) {
+                                continue;
+                            }
+                        }
+                        char tmp_ph[128];
+                        uint32_t tmp_fl = 0;
+                        if (parts[pi][0] != '\0' &&
+                            mg2p_dictionary_lookup(translator->dictionary, parts[pi],
+                                                   tmp_ph, sizeof(tmp_ph), &tmp_fl) == MG2P_OK &&
+                            tmp_fl == 0 && tmp_ph[0] != '$') {
+                            any_dict_hit = true;
+                            break;
+                        }
+                    }
+                    if (any_dict_hit && n_parts >= 2) {
+                        char assembled[256];
+                        assembled[0] = '\0';
+                        bool all_ok = true;
+                        for (size_t pi = 0; pi < n_parts; pi++) {
+                            char part_ph[128];
+                            uint32_t part_fl = 0;
+                            mg2p_err_t perr = mg2p_dictionary_lookup(
+                                translator->dictionary, parts[pi], part_ph, sizeof(part_ph), &part_fl);
+                            if (!(perr == MG2P_OK && part_fl == 0 && part_ph[0] != '$')) {
+                                perr = mg2p_text_to_phonemes(
+                                    translator->locale, parts[pi], part_ph, sizeof(part_ph));
+                            }
+                            if (perr != MG2P_OK || part_ph[0] == '$' || part_ph[0] == '\0') {
+                                all_ok = false;
+                                break;
+                            }
+                            if (pi > 0) {
+                                strlcat(assembled, ",", sizeof(assembled));
+                                unsigned char c0 = (unsigned char)parts[pi][0];
+                                unsigned char c1 = (unsigned char)parts[pi][1];
+                                bool vowel_onset =
+                                    (c0 == 'a' || c0 == 'e' || c0 == 'i' || c0 == 'o' || c0 == 'u' ||
+                                     c0 == 'A' || c0 == 'E' || c0 == 'I' || c0 == 'O' || c0 == 'U') ||
+                                    (c0 == 0xC3 && (c1 == 0xA4 || c1 == 0xB6 || c1 == 0xBC ||
+                                                    c1 == 0x84 || c1 == 0x96 || c1 == 0x9C));
+                                if (vowel_onset && strncmp(part_ph, "_!", 2) != 0) {
+                                    strlcat(assembled, "_!", sizeof(assembled));
+                                }
+                            }
+                            strlcat(assembled, part_ph, sizeof(assembled));
+                        }
+                        if (all_ok && assembled[0] != '\0') {
+                            strlcpy(phonemes, assembled, sizeof(phonemes));
+                            err = MG2P_OK;
+                            used_subdict = true;
+                        }
+                    }
+                }
+                if (!used_subdict) {
+                    err = mg2p_text_to_phonemes(translator->locale, morphed_word, phonemes, sizeof(phonemes));
+                }
                 was_morphed = true;
             } else {
                 err = mg2p_text_to_phonemes(translator->locale, words[i], phonemes, sizeof(phonemes));

@@ -10,6 +10,13 @@
 #include <string.h>
 #include <assert.h>
 
+#define CHECK_TRUE(cond) do { \
+    if (!(cond)) { \
+        fprintf(stderr, "CHECK FAILED: %s (%s:%d)\n", #cond, __FILE__, __LINE__); \
+        exit(1); \
+    } \
+} while (0)
+
 static void test_invalid_args(void) {
     char buf[64] = "t a: g";
     assert(mg2p_phonology_apply(NULL, buf, sizeof(buf)) == MG2P_ERR_INVALID_ARG);
@@ -221,7 +228,7 @@ static void test_e2e_german_regression_suite(void) {
     mg2p_config_t cfg = MG2P_CONFIG_DEFAULT();
     cfg.use_psram = false;
     mg2p_handle_t h = NULL;
-    assert(mg2p_init("de-DE", &cfg, &h) == MG2P_OK);
+    CHECK_TRUE(mg2p_init("de-DE", &cfg, &h) == MG2P_OK);
 
     static const struct {
         const char* word;
@@ -260,7 +267,7 @@ static void test_e2e_german_regression_suite(void) {
         if (err != MG2P_OK || strcmp(out, cases[i].expected_ipa) != 0) {
             fprintf(stderr, "Regression FAIL on '%s': expected '%s', got '%s' (err=%d)\n",
                     cases[i].word, cases[i].expected_ipa, out, err);
-            assert(0);
+            exit(1);
         }
     }
 

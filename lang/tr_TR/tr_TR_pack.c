@@ -102,7 +102,23 @@ static const mg2p_abbrev_entry_t TR_ABBREVS[] = {
     {"Dr.", "doktor", false},
     {"Prof.", "profesör", false},
     {"vb.", "ve benzeri", false},
+    {"örn.", "örneğin", false},
     {"km/s", "kilometre saat", false},
+    {"TB", "terabayt", true},
+    {"GB", "gigabayt", true},
+    {"MB", "megabayt", true},
+    {"KB", "kilobayt", true},
+    {"kB", "kilobayt", true},
+    {"GHz", "gigahertz", true},
+    {"MHz", "megahertz", true},
+    {"kHz", "kilohertz", true},
+    {"Hz", "hertz", true},
+    {"ms", "milisaniye", true},
+    {"dB", "desibel", true},
+    {"km", "kilometre", true},
+    {"cm", "santimetre", true},
+    {"mm", "milimetre", true},
+    {"kg", "kilogram", true},
 };
 
 static const char* const TR_UNITS[] = {

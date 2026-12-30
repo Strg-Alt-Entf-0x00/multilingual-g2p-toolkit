@@ -18,7 +18,7 @@ static const char* const medial_candidates[] = {
     "bar", "chen", "ei", "en", "end", "er", "haft", "heit", "ie", "ig", "in",
     "isch", "keit", "lein", "lich", "ling", "nis", "sal", "sam", "schaft",
     "tum", "ung", "werk", "los", "voll", "mäßig", "innen",
-    "der", "dem", "den", "des", "ren", "test", "est", "este", "esten", "ester", "estes", "ers", "ern", "tion", "tionen", "tions", "ion", "ionen", "ions", "sion", "sionen", "sions", "itaet", "itaeten", "ität", "itäten", "ismus", "ismen", "ist", "isten", "istin", "istinnen", "ieren", "iert", "ierte", "ierten", "iertem", "ierter", "iertes", "ierung", "ierungen", "ur", "uren", "iv", "ive", "iven", "iver", "ives", "ell", "elle", "ellen", "eller", "elles", "or", "oren", "ors"
+    "der", "dem", "den", "des", "ren", "test", "est", "este", "esten", "ester", "estes", "ers", "ern", "zig", "zige", "zigen", "ziger", "ziges", "zigem", "zigste", "zigsten", "tion", "tionen", "tions", "ion", "ionen", "ions", "sion", "sionen", "sions", "itaet", "itaeten", "ität", "itäten", "ismus", "ismen", "ist", "isten", "istin", "istinnen", "ieren", "iert", "ierte", "ierten", "iertem", "ierter", "iertes", "ierung", "ierungen", "ur", "uren", "iv", "ive", "iven", "iver", "ives", "ell", "elle", "ellen", "eller", "elles", "or", "oren", "ors"
 };
 
 static const char* const terminal_candidates[] = {
@@ -37,6 +37,7 @@ static const char* const terminal_candidates[] = {
     "isch", "ische", "ischen", "ischer", "isches", "ischem",
     "al", "ale", "alen", "aler", "ales", "alem",
     "ig", "ige", "igen", "iger", "iges", "igem",
+    "zig", "zige", "zigen", "ziger", "ziges", "zigem", "zigste", "zigsten",
     "lein", "chen", "ling", "werk", "voll", "mäßig", "innen", "tion", "tionen", "tions", "ion", "ionen", "ions", "sion", "sionen", "sions", "itaet", "itaeten", "ität", "itäten", "ismus", "ismen", "ist", "isten", "istin", "istinnen", "ieren", "iert", "ierte", "ierten", "iertem", "ierter", "iertes", "ierung", "ierungen", "ur", "uren", "iv", "ive", "iven", "iver", "ives", "ell", "elle", "ellen", "eller", "elles", "or", "oren", "ors"
 };
 

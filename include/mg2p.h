@@ -381,6 +381,20 @@ void mg2p_reset_stats(mg2p_handle_t handle);
  */
 size_t mg2p_get_heap_usage(mg2p_handle_t handle);
 
+/**
+ * @brief Normalize text for speech synthesis (Stage 1: numbers, ordinals, units, abbreviations).
+ *
+ * @param[in]  locale   Target BCP 47 locale (e.g. "de-DE", "en-US", "es-ES", "fr-FR", "it-IT", "pt-BR", "tr-TR")
+ * @param[in]  input    Raw UTF-8 input text
+ * @param[out] output   Destination buffer for normalized text
+ * @param[in]  out_size Size of destination buffer
+ * @return MG2P_OK on success, error code otherwise
+ */
+mg2p_err_t mg2p_normalize_text(const char *locale,
+                               const char *input,
+                               char *output,
+                               size_t out_size);
+
 #ifdef __cplusplus
 }
 #endif

@@ -63,8 +63,8 @@ static bool is_german_vowel(const char* t) {
     static const char* const VOWELS[] = {
         "a", "a:", "A", "A:", "e", "e:", "E", "E:",
         "i", "i:", "I", "o", "o:", "O", "O:",
-        "u", "u:", "U", "y", "y:", "Y",
-        "2", "2:", "9", "9:", "W", "3", "3:",
+        "u", "u:", "U", "y", "y:", "Y", "Y:",
+        "2", "2:", "9", "9:", "W", "W:", "3", "3:",
         "@", "@-", "@n", "@st", "@r", "@m", "@l",
         "aI", "aU", "OY", "eI", "oU", "@U", "6"
     };
@@ -79,8 +79,8 @@ static bool is_german_front_vowel(const char* t) {
     while (*t == '\'' || *t == ',' || *t == '%' || *t == '=') t++;
     static const char* const FRONT_VOWELS[] = {
         "i", "i:", "I", "e", "e:", "E", "E:",
-        "y", "y:", "Y", "2", "2:", "9", "9:",
-        "W", "aI", "OY", "eI"
+        "y", "y:", "Y", "Y:", "2", "2:", "9", "9:",
+        "W", "W:", "aI", "OY", "eI"
     };
     for (size_t i = 0; i < sizeof(FRONT_VOWELS) / sizeof(FRONT_VOWELS[0]); i++) {
         if (strcmp(t, FRONT_VOWELS[i]) == 0) return true;
@@ -93,7 +93,7 @@ static bool is_german_long_vowel(const char* t) {
     while (*t == '\'' || *t == ',' || *t == '%' || *t == '=') t++;
     static const char* const LONG_VOWELS[] = {
         "a:", "A:", "e:", "E:", "i:", "o:", "O:",
-        "u:", "y:", "2:", "9:", "3:"
+        "u:", "y:", "Y:", "W:", "2:", "9:", "3:"
     };
     for (size_t i = 0; i < sizeof(LONG_VOWELS) / sizeof(LONG_VOWELS[0]); i++) {
         if (strcmp(t, LONG_VOWELS[i]) == 0) return true;
@@ -409,6 +409,31 @@ static mg2p_err_t apply_german_phonology(char tokens[MAX_TOKENS][MAX_TOKEN_LEN],
         }
     }
 
+    /* Pass 3.5: Standard German intervocalic -ause / -ausen voicing (Hause -> [haʊzə], Zuhause -> [tsuːhaʊzə])
+     * When 'aU' is preceded by a stem onset consonant (not word-initial "aus-" / "außen") and followed
+     * directly by 's' + unstressed schwa ('@' / '@n'), orthographic single 's' is voiced [z]. */
+    for (size_t i = 1; i + 1 < n; i++) {
+        if (strcmp(tokens[i], "s") == 0) {
+            const char* nxt = tokens[i + 1];
+            if (strcmp(nxt, "@") == 0 || strcmp(nxt, "@n") == 0) {
+                int prev = (int)i - 1;
+                while (prev >= 0 && is_stress_mark(tokens[prev])) prev--;
+                if (prev >= 1) {
+                    const char* pv = tokens[prev];
+                    while (*pv == '\'' || *pv == ',' || *pv == '%' || *pv == '=') pv++;
+                    if (strcmp(pv, "aU") == 0) {
+                        int before_au = prev - 1;
+                        while (before_au >= 0 && is_stress_mark(tokens[before_au])) before_au--;
+                        if (before_au >= 0 && !is_boundary_mark(tokens[before_au]) &&
+                            !is_glottal_stop(tokens[before_au]) && !is_german_vowel(tokens[before_au])) {
+                            strlcpy(tokens[i], "z", MAX_TOKEN_LEN);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /* Pass 4: Auslautverhärtung (Final Devoicing of voiced obstruents in coda) */
     for (size_t i = 0; i < n; i++) {
         const char* t = tokens[i];
@@ -516,16 +541,16 @@ static mg2p_err_t apply_german_phonology(char tokens[MAX_TOKENS][MAX_TOKEN_LEN],
                         int pprev = prev - 1;
                         const char* pptok = (pprev >= 0) ? tokens[pprev] : "";
                         while (*pptok == '\'' || *pptok == ',' || *pptok == '%' || *pptok == '=') pptok++;
-                        if (strcmp(pptok, ":") == 0 && pprev > 0) {
-                            pprev--;
-                            pptok = tokens[pprev];
-                            while (*pptok == '\'' || *pptok == ',' || *pptok == '%' || *pptok == '=') pptok++;
-                        }
-                        if ((strcmp(pptok, "E") == 0 || strcmp(pptok, "e") == 0) &&
+                        if (strcmp(pptok, "E") == 0 && tokens[pprev][0] != '\'' &&
                             (pprev == 0 || (pprev == 1 && is_boundary_mark(tokens[0])))) {
-                            /* Word-initial er- (erstaunt, erstarken, ersparen) */
+                            /* Word-initial unstressed short er- (erstaunt, erstarken, ersparen) — never long 'e: in erste/ehrlich! */
                             is_stem_initial = true;
                         } else {
+                            if (strcmp(pptok, ":") == 0 && pprev > 0) {
+                                pprev--;
+                                pptok = tokens[pprev];
+                                while (*pptok == '\'' || *pptok == ',' || *pptok == '%' || *pptok == '=') pptok++;
+                            }
                             if (strcmp(pptok, "E") == 0 || strcmp(pptok, "@") == 0) {
                                 pprev--;
                             }

@@ -107,13 +107,29 @@ const mg2p_dict_entry_t DICT_PT_BR[] = {
 const size_t DICT_PT_BR_SIZE = sizeof(DICT_PT_BR) / sizeof(DICT_PT_BR[0]);
 
 static const mg2p_abbrev_entry_t PT_ABBREVS[] = {
-    {"Sr.", "senhor", false},
     {"Sra.", "senhora", false},
-    {"Dr.", "doutor", false},
+    {"Sr.", "senhor", false},
     {"Dra.", "doutora", false},
+    {"Dr.", "doutor", false},
     {"Prof.", "professor", false},
+    {"p. ex.", "por exemplo", false},
     {"etc.", "etcétera", false},
     {"km/h", "quilômetros por hora", false},
+    {"TB", "terabytes", true},
+    {"GB", "gigabytes", true},
+    {"MB", "megabytes", true},
+    {"KB", "quilobytes", true},
+    {"kB", "quilobytes", true},
+    {"GHz", "gigahertz", true},
+    {"MHz", "megahertz", true},
+    {"kHz", "quilohertz", true},
+    {"Hz", "hertz", true},
+    {"ms", "milissegundos", true},
+    {"dB", "decibéis", true},
+    {"km", "quilômetros", true},
+    {"cm", "centímetros", true},
+    {"mm", "milímetros", true},
+    {"kg", "quilogramas", true},
 };
 
 static const char* const PT_UNITS[] = {

@@ -273,8 +273,9 @@ static int test_rule_engine_rejects_truncation_and_invalid_languages(void) {
     }
 
     err = mg2p_text_to_phonemes("de-DE", "air", output, sizeof(output));
-    if (err != MG2P_ERR_NOT_SUPPORTED || output[0] != '\0') {
-        fprintf(stderr, "Rule engine accepted a German rule's language switch\n");
+    if (err != MG2P_OK || strcmp(output, "E:6") != 0) {
+        fprintf(stderr, "Rule engine failed to resolve German foreign-switch rule 'air': err=%d out='%s'\n",
+                err, output);
         return 1;
     }
     return 0;
@@ -315,9 +316,9 @@ static int test_german_api_ipa_words(void) {
         }
     }
 
-    err = mg2p_phonemize(handle, "air", output, sizeof(output), true);
-    if (err != MG2P_ERR_NOT_SUPPORTED || output[0] != '\0') {
-        fprintf(stderr, "German API did not propagate the unsupported language switch: "
+    err = mg2p_phonemize(handle, "Crew", output, sizeof(output), true);
+    if (err != MG2P_OK || strcmp(output, "k\xCA\x81\xCB\x88u\xCB\x90") != 0) {
+        fprintf(stderr, "German API did not resolve foreign-switch word 'Crew': "
                 "error %d, output '%s'\n", err, output);
         mg2p_deinit(handle);
         return 1;

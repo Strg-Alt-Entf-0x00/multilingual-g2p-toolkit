@@ -523,7 +523,7 @@ static bool try_parse_romance_or_turkish_ordinal(const char *locale, int64_t val
                 suf = "nci";
             } else if (val % 10 == 6) {
                 suf = "ncı";
-            } else if (val % 10 == 9 || val % 10 == 0 && (val % 100 == 10 || val % 100 == 30)) {
+            } else if (val % 10 == 9 || (val % 10 == 0 && (val % 100 == 10 || val % 100 == 30))) {
                 suf = "uncu";
             } else if (val % 10 == 3 || val % 10 == 4 || (val % 100 == 0 && val >= 100 && val < 1000)) {
                 suf = "üncü";

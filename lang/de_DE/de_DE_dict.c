@@ -1190,6 +1190,8 @@ const mg2p_dict_entry_t DICT_DE_DE[] = {
     {"ghostwriter", "'go|Ust,raIt6", 0},
     {"ghusl", "rus@l", 0},
     {"giftschleuder", "giftSloidr", 0},
+    {"gigabyte", "'gi:ga,baIt", 0},
+    {"gigahertz", "'gi:ga,hE6ts", 0},
     {"gigritzpatschen", "gigritspatSn", 0},
     {"gin", "dZIn", 0},
     {"gingan", "giNgan", 0},
@@ -1580,7 +1582,9 @@ const mg2p_dict_entry_t DICT_DE_DE[] = {
     {"kiew", "'ki:Ef", 0},
     {"kikeriki", ",kik@|ri'ki:", 0},
     {"kilimandscharo", "kiliman'dZA:ro", 0},
+    {"kilobyte", "'ki:lo,baIt", 0},
     {"kilogramm", "kilo'gram", 0},
+    {"kilohertz", "'ki:lo,hE6ts", 0},
     {"kimchi", "kimtSi", 0},
     {"kirgisistan", "kIr'gi:zIstan", 0},
     {"kirtag", "kirtak", 0},
@@ -1863,6 +1867,7 @@ const mg2p_dict_entry_t DICT_DE_DE[] = {
     {"medienwissenschaften", "'me:di@n,vIs@nSaft@n", 0},
     {"medioker", ",me'dio:k6", 0},
     {"megabyte", "'me:ga,baIt", 0},
+    {"megahertz", "'me:ga,hE6ts", 0},
     {"mehmet", "memet", 0},
     {"mehrdimensional", "'me:6dimEnzio,nA:l", 0},
     {"mehrwertsteuererstattung", "mervertStOYrerStatuN", 0},
@@ -1891,6 +1896,8 @@ const mg2p_dict_entry_t DICT_DE_DE[] = {
     {"mikro", "'mi:kro", 0},
     {"mikronesisch", ",mikro'ne:zIS", 0},
     {"millionste", "mI'lio:nst@", 0},
+    {"millisekunde", "'mIli,ze:kUnd@", 0},
+    {"millisekunden", "'mIli,ze:kUnd@n", 0},
     {"mindel", "mindl", 0},
     {"minute", "min'u:t@", 0},
     {"minuten", "min'u:t@n", 0},
@@ -2653,6 +2660,7 @@ const mg2p_dict_entry_t DICT_DE_DE[] = {
     {"temperaturanstieg", "tEmp@|ra'tu:6,_!anSti:k", 0},
     {"tempo", "t'Empo", 0},
     {"tenor", "te'no:6", 0},
+    {"terabyte", "'te:ra,baIt", 0},
     {"terenz", "ter@ns", 0},
     {"terpen", "tEr'pe:n", 0},
     {"Tertiär", "tEr'tsiE:6", 0},
@@ -3280,4 +3288,4 @@ const mg2p_dict_entry_t DICT_DE_DE[] = {
     {"überschlagen", "'y:b6,SlA:g@n", 0},
     {"üäh", "e", 0}
 };
-const size_t DICT_DE_DE_SIZE = 3272;
+const size_t DICT_DE_DE_SIZE = 3280;
